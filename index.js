@@ -213,6 +213,7 @@ export async function apply(ctx, config = {}) {
   let bot
   let botTask
   let botError
+  let botGeneration = 0
   /** Retry schedule shared by the start() failure path and the watchdog. */
   let retryAt = 0
   let retryDelay = 0
@@ -272,12 +273,13 @@ export async function apply(ctx, config = {}) {
     if (closing) return undefined
     if (bot) return bot
     if (botTask) return botTask
-    botTask = (async () => {
+    const generation = botGeneration
+    const task = (async () => {
       const saved = account.get('main')
       if (!saved?.appId) return undefined
       const secret = await readSecret()
       // Last await before the bot is built, so a bot created here gets published.
-      if (!secret || closing) return undefined
+      if (!secret || closing || generation !== botGeneration) return undefined
       const created = new QQBot({ appId: saved.appId, appSecret: secret, logger: log })
       // Buffer first so skipped messages are still recorded, then resolve quotes,
       // then let the SDK decide whether this message addresses the bot. passthrough
@@ -290,26 +292,32 @@ export async function apply(ctx, config = {}) {
       }))
       created.use(mentionGate({ passthrough: true, requireMentionInGroup: true }))
       created.on('ready', () => {
+        if (bot !== created) return
         link.connected = true
         link.readyAt = Date.now()
         link.reason = null
         logAll('sys', 'link', 'gateway ready')
       })
       created.on('disconnected', (event) => {
+        if (bot !== created) return
         link.connected = false
         link.disconnectedAt = Date.now()
         link.reason = event?.reason ?? event?.code ?? 'disconnected'
         logAll('sys', 'link', `gateway disconnected: ${link.reason}`)
       })
-      created.on('message', (messageCtx, message) => { void onInbound(messageCtx, message) })
+      created.on('message', (messageCtx, message) => {
+        if (bot !== created) return
+        void onInbound(messageCtx, message)
+      })
       // SDK start() is a long-lived promise: it never resolves while connected and
       // rejects only when the gateway gives up. Do not await it.
       created.start().catch((error) => {
+        if (bot !== created) return
         botError = error instanceof Error ? error.message : String(error)
         backOff()
         logAll('sys', 'error', `bot stopped: ${botError}`)
         log.warn(`qq-attach: bot stopped: ${botError}`)
-        if (bot === created) bot = undefined
+        bot = undefined
       })
       botError = undefined
       retryDelay = 0
@@ -317,18 +325,27 @@ export async function apply(ctx, config = {}) {
       bot = created
       return bot
     })()
-    try { return await botTask } finally { botTask = undefined }
+    botTask = task
+    try { return await task } finally { if (botTask === task) botTask = undefined }
   }
 
   async function restartBot() {
+    botGeneration += 1
+    const generation = botGeneration
     const previous = bot
+    const pending = botTask
     bot = undefined
+    botTask = undefined
+    botError = undefined
     cancelAllStreams()
     link.connected = false
     link.disconnectedAt = Date.now()
-    link.reason = 'restarting'
-    logAll('sys', 'link', 'gateway restart')
+    const hasAccount = Boolean(account.get('main')?.appId)
+    link.reason = hasAccount ? 'restarting' : null
+    logAll('sys', 'link', hasAccount ? 'gateway restart' : 'gateway stopped')
     if (previous) { try { await previous.stop() } catch {} }
+    if (pending) { try { await pending } catch {} }
+    if (closing || generation !== botGeneration) return
     await botInstance()
   }
 
@@ -1121,13 +1138,16 @@ export async function apply(ctx, config = {}) {
 
   ctx.effect(() => () => {
     closing = true
+    botGeneration += 1
     for (const sessionId of [...runtimes.keys()]) disposeRuntime(sessionId)
     stopBind?.()
     cancelAllStreams()
     bot?.stop()
     bot = undefined
+    const pending = botTask
+    botTask = undefined
     // Let a pending botInstance() settle; it sees closing and builds nothing.
-    return botTask?.catch(() => {})
+    return pending?.catch(() => {})
   }, 'qq-attach: stop bot')
 
   for (const att of bySession.values()) {
