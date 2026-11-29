@@ -8,6 +8,7 @@
 import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { mkdir, readdir, stat, unlink } from 'node:fs/promises'
+import { isAbsolute, resolve } from 'node:path'
 import { QQBot, historyBuffer, quoteRef, mentionGate } from '@tencent-connect/qqbot-nodejs'
 import { startQrConnect } from '@tencent-connect/qqbot-connector'
 import { z } from 'zod'
@@ -399,21 +400,22 @@ export async function apply(ctx, config = {}) {
       if (!path) throw new Error('path must not be empty')
       const agent = exec.agent
       const cwd = agent?.session?.header?.cwd
-      const allowed = (cwd && isWithinRoot(path, cwd)) || isWithinRoot(path, MEDIA_ROOT)
+      const resolvedPath = !isAbsolute(path) && cwd ? resolve(cwd, path) : path
+      const allowed = (cwd && isWithinRoot(resolvedPath, cwd)) || isWithinRoot(resolvedPath, MEDIA_ROOT)
       if (!allowed) throw new Error('path is outside the session working directory and the QQ media directory')
       const b = await botInstance()
       if (!b) throw new Error(closing ? 'the QQ attach plugin is unloading' : 'QQ bot is not configured')
-      const result = await sendMediaFile(b, passive(att.target), path)
+      const result = await sendMediaFile(b, () => passive(att.target), resolvedPath)
       if (result.outcome === 'missing') {
-        logLine(att.sessionId, 'out', 'qq_send_file', `missing: ${path}`)
+        logLine(att.sessionId, 'out', 'qq_send_file', `missing: ${resolvedPath}`)
         throw new Error('file does not exist')
       }
       if (result.outcome === 'failed') {
-        logLine(att.sessionId, 'out', 'qq_send_file', `failed: ${path} — ${result.error}`)
+        logLine(att.sessionId, 'out', 'qq_send_file', `failed: ${resolvedPath} — ${result.error}`)
         throw new Error(result.error)
       }
-      logLine(att.sessionId, 'out', 'qq_send_file', `${path} (${result.size} B)`)
-      return { sent: true, target: att.target, file: path }
+      logLine(att.sessionId, 'out', 'qq_send_file', `${resolvedPath} (${result.size} B)`)
+      return { sent: true, target: att.target, file: resolvedPath }
     },
   }
 
@@ -828,9 +830,14 @@ export async function apply(ctx, config = {}) {
       if (att.autoReply && files.length > 0) {
         const b = await botInstance().catch(() => undefined)
         if (b) {
-          for (const path of files.slice(0, maxFiles)) {
-            const result = await sendMediaFile(b, passive(att.target), path)
-            if (result.outcome === 'failed') {
+          const cwd = session.header?.cwd
+          for (const rawPath of files.slice(0, maxFiles)) {
+            const path = !isAbsolute(rawPath) && cwd ? resolve(cwd, rawPath) : rawPath
+            const result = await sendMediaFile(b, () => passive(att.target), path)
+            if (result.outcome === 'missing') {
+              logLine(att.sessionId, 'out', 'deliverable', `${path} → missing`)
+              try { await sendText(att.target, `⚠️ file not found: ${path}`) } catch {}
+            } else if (result.outcome === 'failed') {
               logLine(att.sessionId, 'out', 'deliverable', `${path} → failed: ${result.error}`)
               try { await sendText(att.target, `⚠️ file send failed: ${path}`) } catch {}
             } else {
