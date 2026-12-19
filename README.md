@@ -3,7 +3,7 @@
 Attach one open Deepseek Harness session to one QQ chat, so an agent you are already working
 with could also talk to you on QQ.
 
-> Vibed with Deepseek V4.1 Flash. Not polished yet. Use at your own risk.
+> Vibed with Deepseek V4.1 Flash. Not polished yet. Use at your own risk. Tested on dsh `dsh-v0.2.2-rc.5`. Newer versions may crash.
 
 ## How this differs from the official QQ bot
 
