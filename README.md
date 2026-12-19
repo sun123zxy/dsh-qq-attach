@@ -3,7 +3,7 @@
 Attach one open Deepseek Harness session to one QQ chat, so an agent you are already working
 with could also talk to you on QQ.
 
-> Vibed with Deepseek V4.1 Flash. Not polished yet. Use at your own risk. Tested on dsh `dsh-v0.2.2-rc.5`. Newer versions may crash.
+> Vibed with Deepseek V4.1 Flash. Not polished yet. Use at your own risk. Tested on dsh `v0.3.0-rc.4`. Newer versions may crash.
 
 ## How this differs from the official QQ bot
 
@@ -25,7 +25,7 @@ This plugin does the reverse — it binds a **DSH session** to a QQ chat.
 
 ## Install & Setup
 
-Needs DSH `0.2.2-rc.5` (declared in `engines.dsh`) and Node 22.19 or newer. You
+Needs DSH `^0.3.0-rc.4` (declared in `engines.dsh`) and Node 24.22.3+ or 26.13.1+. You
 also need a QQ bot from the [QQ Open Platform](https://q.qq.com/), with the
 group and direct-message events enabled, and its AppID and AppSecret.
 
