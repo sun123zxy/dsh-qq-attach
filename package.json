@@ -5,8 +5,8 @@
   "type": "module",
   "license": "MIT",
   "engines": {
-    "node": ">=22.19",
-    "dsh": "0.2.2-rc.5"
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": "^0.3.0-rc.4"
   },
   "keywords": [
     "deepseek-harness",
@@ -43,8 +43,8 @@
       "immediately": true,
       "inject": [
         "@deepseek-ai/dsh-client-ui-conversation",
-        "@deepseek-ai/dsh-client-ui-settings",
-        "@deepseek-ai/dsh-client-ui-layout"
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
       ]
     }
   },
